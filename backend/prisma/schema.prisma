@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  EXPERT
+  ADMIN
+  VIEWER
+}
+
+enum RecordingSessionStatus {
+  RECORDING
+  UPLOADING
+  COMPLETED
+  CANCELLED
+}
+
+enum VideoStatus {
+  PENDING
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum VideoSource {
+  UPLOAD
+  RECORD
+}
+
+enum AiProcessingStatus {
+  NOT_STARTED
+  QUEUED
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String
+  email             String             @unique
+  passwordHash      String
+  role              UserRole           @default(EXPERT)
+  videos            Video[]
+  recordingSessions RecordingSession[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@map("users")
+}
+
+model RecordingSession {
+  id          String                 @id @default(uuid()) @db.Uuid
+  userId      String                 @db.Uuid
+  title       String
+  description String?
+  status      RecordingSessionStatus @default(RECORDING)
+  startedAt   DateTime               @default(now())
+  completedAt DateTime?
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video       Video?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@map("recording_sessions")
+}
+
+model Video {
+  id                 String             @id @default(uuid()) @db.Uuid
+  title              String
+  description        String?
+  expertName         String             @default("Expert")
+  category           String             @default("Assembly")
+  publicId           String             @unique
+  secureUrl          String?
+  thumbnailUrl       String?
+  duration           Float?
+  format             String?
+  fileSize           BigInt?
+  status             VideoStatus        @default(PENDING)
+  source             VideoSource        @default(UPLOAD)
+  steps              Json?
+  tools              Json?
+  // Extensible fields reserved for future AI integration (analysis, workflow, Q&A, robotics)
+  aiStatus           AiProcessingStatus @default(NOT_STARTED)
+  aiMetadata         Json?
+  uploadedBy         String             @db.Uuid
+  recordingSessionId String?            @unique @db.Uuid
+  user               User               @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+  recordingSession   RecordingSession?  @relation(fields: [recordingSessionId], references: [id], onDelete: SetNull)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([uploadedBy, status])
+  @@index([uploadedBy, createdAt])
+  @@map("videos")
+}
