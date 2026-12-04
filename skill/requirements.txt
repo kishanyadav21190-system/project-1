@@ -1,0 +1,31 @@
+# Core numeric & ML compatibility pins (required for Intel Mac macOS x86_64)
+numpy<2
+torch==2.2.2
+
+# Avoid building Rust extensions from source on older macOS (use prebuilt wheels)
+cryptography<45
+bcrypt<5
+
+# Multilingual embeddings for English, Hindi, and Hinglish search
+# Pinned below 4 / 4.47 because newer transformers requires PyTorch >= 2.6
+sentence-transformers<4
+transformers<4.47
+
+# Local CPU speech-to-text
+faster-whisper
+
+# Persistent vector database
+chromadb
+
+# Google Gemini official SDK
+google-genai
+
+# Environment variable loading (.env)
+python-dotenv
+
+# Media downloading and bundled ffmpeg binary
+yt-dlp
+imageio-ffmpeg
+
+# Terminal spinners and progress bars
+rich
