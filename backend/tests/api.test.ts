@@ -66,10 +66,41 @@ interface MockVideo {
   updatedAt: Date;
 }
 
+interface MockPracticeSession {
+  id: string;
+  userId: string;
+  videoId: string;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+  currentStepIndex: number;
+  completedStepsCount: number;
+  totalStepsCount: number;
+  startedAt: Date;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface MockPracticeStepResult {
+  id: string;
+  practiceSessionId: string;
+  stepNumber: number;
+  stepTitle: string;
+  status: 'PENDING' | 'NEEDS_CORRECTION' | 'COMPLETED';
+  confidence: number;
+  attempts: number;
+  feedback: string | null;
+  detectedMistake: string | null;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 const store = {
   users: [] as MockUser[],
   recordingSessions: [] as MockRecordingSession[],
   videos: [] as MockVideo[],
+  practiceSessions: [] as MockPracticeSession[],
+  practiceStepResults: [] as MockPracticeStepResult[],
 };
 
 function matchesStatusFilter(
@@ -363,6 +394,260 @@ function createMockPrismaClient() {
         return removed;
       },
     },
+    practiceSession: {
+      findFirst: async ({
+        where,
+        include,
+      }: {
+        where: { userId?: string; videoId?: string; status?: string };
+        include?: { stepResults?: unknown };
+      }) => {
+        const matches = store.practiceSessions
+          .filter(
+            (s) =>
+              (where.userId === undefined || s.userId === where.userId) &&
+              (where.videoId === undefined || s.videoId === where.videoId) &&
+              (where.status === undefined || s.status === where.status)
+          )
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        const found = matches[0];
+        if (!found) return null;
+        return {
+          ...found,
+          ...(include?.stepResults
+            ? {
+                stepResults: store.practiceStepResults
+                  .filter((r) => r.practiceSessionId === found.id)
+                  .sort((a, b) => a.stepNumber - b.stepNumber),
+              }
+            : {}),
+        };
+      },
+      findUnique: async ({
+        where,
+        include,
+      }: {
+        where: { id: string };
+        include?: { video?: boolean; stepResults?: unknown };
+      }) => {
+        const found = store.practiceSessions.find((s) => s.id === where.id);
+        if (!found) return null;
+        return {
+          ...found,
+          ...(include?.video
+            ? { video: store.videos.find((v) => v.id === found.videoId) ?? null }
+            : {}),
+          ...(include?.stepResults
+            ? {
+                stepResults: store.practiceStepResults
+                  .filter((r) => r.practiceSessionId === found.id)
+                  .sort((a, b) => a.stepNumber - b.stepNumber),
+              }
+            : {}),
+        };
+      },
+      create: async ({
+        data,
+        include,
+      }: {
+        data: {
+          userId: string;
+          videoId: string;
+          status: MockPracticeSession['status'];
+          currentStepIndex: number;
+          completedStepsCount: number;
+          totalStepsCount: number;
+          stepResults?: {
+            create: Array<{
+              stepNumber: number;
+              stepTitle: string;
+              status: MockPracticeStepResult['status'];
+            }>;
+          };
+        };
+        include?: { stepResults?: unknown };
+      }) => {
+        const now = new Date();
+        const created: MockPracticeSession = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          videoId: data.videoId,
+          status: data.status,
+          currentStepIndex: data.currentStepIndex,
+          completedStepsCount: data.completedStepsCount,
+          totalStepsCount: data.totalStepsCount,
+          startedAt: now,
+          completedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        store.practiceSessions.push(created);
+        for (const r of data.stepResults?.create ?? []) {
+          store.practiceStepResults.push({
+            id: crypto.randomUUID(),
+            practiceSessionId: created.id,
+            stepNumber: r.stepNumber,
+            stepTitle: r.stepTitle,
+            status: r.status,
+            confidence: 0,
+            attempts: 0,
+            feedback: null,
+            detectedMistake: null,
+            completedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        return {
+          ...created,
+          ...(include?.stepResults
+            ? {
+                stepResults: store.practiceStepResults
+                  .filter((r) => r.practiceSessionId === created.id)
+                  .sort((a, b) => a.stepNumber - b.stepNumber),
+              }
+            : {}),
+        };
+      },
+      update: async ({
+        where,
+        data,
+        include,
+      }: {
+        where: { id: string };
+        data: Partial<MockPracticeSession>;
+        include?: { stepResults?: unknown };
+      }) => {
+        const idx = store.practiceSessions.findIndex((s) => s.id === where.id);
+        if (idx === -1) throw new Error('Not found');
+        store.practiceSessions[idx] = {
+          ...store.practiceSessions[idx],
+          ...data,
+          updatedAt: new Date(),
+        };
+        const updated = store.practiceSessions[idx];
+        return {
+          ...updated,
+          ...(include?.stepResults
+            ? {
+                stepResults: store.practiceStepResults
+                  .filter((r) => r.practiceSessionId === updated.id)
+                  .sort((a, b) => a.stepNumber - b.stepNumber),
+              }
+            : {}),
+        };
+      },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { userId?: string; videoId?: string; status?: string };
+        data: Partial<MockPracticeSession>;
+      }) => {
+        let count = 0;
+        store.practiceSessions = store.practiceSessions.map((s) => {
+          if (
+            (where.userId === undefined || s.userId === where.userId) &&
+            (where.videoId === undefined || s.videoId === where.videoId) &&
+            (where.status === undefined || s.status === where.status)
+          ) {
+            count += 1;
+            return { ...s, ...data, updatedAt: new Date() };
+          }
+          return s;
+        });
+        return { count };
+      },
+    },
+    practiceStepResult: {
+      findUnique: async ({
+        where,
+      }: {
+        where: {
+          practiceSessionId_stepNumber: {
+            practiceSessionId: string;
+            stepNumber: number;
+          };
+        };
+      }) => {
+        return (
+          store.practiceStepResults.find(
+            (r) =>
+              r.practiceSessionId ===
+                where.practiceSessionId_stepNumber.practiceSessionId &&
+              r.stepNumber === where.practiceSessionId_stepNumber.stepNumber
+          ) ?? null
+        );
+      },
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: {
+          practiceSessionId_stepNumber: {
+            practiceSessionId: string;
+            stepNumber: number;
+          };
+        };
+        create: Partial<MockPracticeStepResult> & {
+          practiceSessionId: string;
+          stepNumber: number;
+          stepTitle: string;
+          status: MockPracticeStepResult['status'];
+        };
+        update: Partial<MockPracticeStepResult> & {
+          attempts?: { increment: number };
+        };
+      }) => {
+        const idx = store.practiceStepResults.findIndex(
+          (r) =>
+            r.practiceSessionId ===
+              where.practiceSessionId_stepNumber.practiceSessionId &&
+            r.stepNumber === where.practiceSessionId_stepNumber.stepNumber
+        );
+        const now = new Date();
+        if (idx === -1) {
+          const created: MockPracticeStepResult = {
+            id: crypto.randomUUID(),
+            practiceSessionId: create.practiceSessionId,
+            stepNumber: create.stepNumber,
+            stepTitle: create.stepTitle,
+            status: create.status,
+            confidence: create.confidence ?? 0,
+            attempts: create.attempts ?? 1,
+            feedback: create.feedback ?? null,
+            detectedMistake: create.detectedMistake ?? null,
+            completedAt: create.completedAt ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          store.practiceStepResults.push(created);
+          return created;
+        }
+        const cur = store.practiceStepResults[idx];
+        const inc = update.attempts?.increment ?? 0;
+        const { attempts: _ignored, ...restUpdate } = update;
+        store.practiceStepResults[idx] = {
+          ...cur,
+          ...restUpdate,
+          attempts: cur.attempts + inc,
+          updatedAt: now,
+        };
+        return store.practiceStepResults[idx];
+      },
+      count: async ({
+        where,
+      }: {
+        where: { practiceSessionId: string; status: string };
+      }) => {
+        return store.practiceStepResults.filter(
+          (r) =>
+            r.practiceSessionId === where.practiceSessionId &&
+            r.status === where.status
+        ).length;
+      },
+    },
   };
   return client;
 }
@@ -375,6 +660,7 @@ if (!useLiveDb) {
 
 import { app } from '../src/app';
 import { prisma } from '../src/config/database';
+import { aiService } from '../src/services/ai.service';
 import { storageService } from '../src/services/storage.service';
 
 describe('SkillTwin Backend API Integration & Security Tests', () => {
@@ -657,6 +943,157 @@ describe('SkillTwin Backend API Integration & Security Tests', () => {
       .send({ title: 'Updated panel assembly' });
     expect(patchRes.status).toBe(200);
     expect(patchRes.body.data.video.title).toBe('Updated panel assembly');
+
+    // AI instruction generation & Q&A endpoints
+    const enqueueSpy = vi
+      .spyOn(aiService, 'enqueueVideoAnalysis')
+      .mockImplementation(() => undefined);
+    const analyzeB = await request(app)
+      .post(`/api/videos/${uploadedVideoId}/analyze`)
+      .set('Authorization', `Bearer ${userBToken}`);
+    expect(analyzeB.status).toBe(403);
+
+    const analyzeA = await request(app)
+      .post(`/api/videos/${uploadedVideoId}/analyze`)
+      .set('Authorization', `Bearer ${userAToken}`);
+    expect(analyzeA.status).toBe(202);
+    expect(analyzeA.body.data.video.aiStatus).toBe('QUEUED');
+    expect(enqueueSpy).toHaveBeenCalledWith(uploadedVideoId);
+    enqueueSpy.mockRestore();
+
+    const askSpy = vi.spyOn(aiService, 'askQuestion').mockResolvedValue({
+      answer: 'Torque to 1.5 Nm after hand-starting all fasteners [01:14].',
+      citations: [
+        {
+          start: 74,
+          end: 95,
+          timestamp: '01:14',
+          text: 'Tighten each fastener to 1.5 Nm.',
+        },
+      ],
+      responseTimeSeconds: 0.42,
+    });
+
+    const askB = await request(app)
+      .post(`/api/videos/${uploadedVideoId}/ask`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .send({ question: 'What torque spec is used?' });
+    expect(askB.status).toBe(403);
+
+    const askA = await request(app)
+      .post(`/api/videos/${uploadedVideoId}/ask`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ question: 'What torque spec is used?', currentSeconds: 74 });
+    expect(askA.status).toBe(200);
+    expect(askA.body.data.answer).toContain('1.5 Nm');
+    expect(askA.body.data.citations).toHaveLength(1);
+    askSpy.mockRestore();
+
+    // Try It Yourself Practice Session & Step Evaluation flow
+    await request(app)
+      .patch(`/api/videos/${uploadedVideoId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        steps: [
+          {
+            id: 'step-1',
+            title: 'Place panel onto fixture',
+            timestamp: '00:00',
+            seconds: 0,
+            transcript: 'Seat the panel onto the datum pins.',
+            boxes: [],
+            whyNote: 'Prevents misalignment.',
+          },
+        ],
+      });
+
+    const startPracticeB = await request(app)
+      .post('/api/practice/start')
+      .set('Authorization', `Bearer ${userBToken}`)
+      .send({ videoId: uploadedVideoId });
+    expect(startPracticeB.status).toBe(403);
+
+    const startPracticeA = await request(app)
+      .post('/api/practice/start')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ videoId: uploadedVideoId });
+    expect(startPracticeA.status).toBe(201);
+    const practiceSessionId = startPracticeA.body.data.session.id;
+    expect(startPracticeA.body.data.session.totalStepsCount).toBe(1);
+
+    const compareSpy = vi.spyOn(aiService, 'comparePracticeStep');
+
+    // Uncertain detection must not mark step completed
+    compareSpy.mockResolvedValueOnce({
+      stepCompleted: false,
+      status: 'NEEDS_CORRECTION',
+      confidence: 0.42,
+      matchedCriteria: 'Panel edge is misaligned.',
+      detectedMistake: 'Panel is not seated flat on the fixture.',
+      instructionFeedback: 'Align the panel corners with the fixture datum pins.',
+      voicePrompt: 'Align the panel corners with the fixture pins.',
+      usedVlm: true,
+      latencySeconds: 1.2,
+    });
+
+    const evalFail = await request(app)
+      .post(`/api/practice/${practiceSessionId}/evaluate`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        stepIndex: 0,
+        frameBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==',
+        telemetry: {
+          handsDetectedCount: 2,
+          poseVisible: true,
+          handActivityLevel: 'active_manipulation',
+          bimanualCoordination: true,
+          workspaceZone: 'centered',
+          dwellSeconds: 2.4,
+        },
+      });
+    expect(evalFail.status).toBe(200);
+    expect(evalFail.body.data.evaluation.stepCompleted).toBe(false);
+    expect(evalFail.body.data.session.completedStepsCount).toBe(0);
+
+    // High-confidence verification completes the step and practice session
+    compareSpy.mockResolvedValueOnce({
+      stepCompleted: true,
+      status: 'COMPLETED',
+      confidence: 0.91,
+      matchedCriteria: 'Panel sits flush on fixture.',
+      detectedMistake: null,
+      instructionFeedback: 'Great job! Panel is aligned.',
+      voicePrompt: 'Great job, step completed.',
+      usedVlm: true,
+      latencySeconds: 1.1,
+    });
+
+    const evalPass = await request(app)
+      .post(`/api/practice/${practiceSessionId}/evaluate`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        stepIndex: 0,
+        frameBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==',
+        telemetry: {
+          handsDetectedCount: 2,
+          poseVisible: true,
+          handActivityLevel: 'steady',
+          bimanualCoordination: true,
+          workspaceZone: 'centered',
+          dwellSeconds: 3.1,
+        },
+      });
+    expect(evalPass.status).toBe(200);
+    expect(evalPass.body.data.evaluation.stepCompleted).toBe(true);
+    expect(evalPass.body.data.session.completedStepsCount).toBe(1);
+    expect(evalPass.body.data.session.status).toBe('COMPLETED');
+    compareSpy.mockRestore();
+
+    const latestPractice = await request(app)
+      .get(`/api/practice/video/${uploadedVideoId}`)
+      .set('Authorization', `Bearer ${userAToken}`);
+    expect(latestPractice.status).toBe(200);
+    expect(latestPractice.body.data.session.status).toBe('COMPLETED');
 
     const delB = await request(app)
       .delete(`/api/videos/${uploadedVideoId}`)

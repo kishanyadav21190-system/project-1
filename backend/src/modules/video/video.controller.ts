@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { sendSuccess } from '../../utils/apiResponse';
 import { videoService } from './video.service';
 import type {
+  AskVideoInput,
   CompleteUploadInput,
   InitUploadInput,
   ListVideosQuery,
@@ -86,6 +87,33 @@ export class VideoController {
         req.user!.id
       );
       sendSuccess(res, deleted, 'Video deleted successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async analyze(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const video = await videoService.analyzeUserVideo(
+        String(req.params.id),
+        req.user!.id
+      );
+      sendSuccess(res, { video }, 'AI instruction generation queued', 202);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async ask(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as AskVideoInput;
+      const result = await videoService.askUserVideoQuestion(
+        String(req.params.id),
+        req.user!.id,
+        body.question,
+        body.currentSeconds
+      );
+      sendSuccess(res, result, 'Question answered successfully');
     } catch (error) {
       next(error);
     }

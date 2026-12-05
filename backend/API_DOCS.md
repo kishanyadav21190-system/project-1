@@ -113,3 +113,27 @@ Updates video metadata (`title`, `description`, `expertName`, `category`, `steps
 
 ### `DELETE /api/videos/:id`
 Verifies ownership, deletes the video asset from Cloudinary, and removes the database record.
+
+### `POST /api/videos/:id/analyze`
+Queues AI instruction generation (`skill/ai_server.py`) for a ready video, updating `aiStatus` (`QUEUED` -> `COMPLETED` / `FAILED`) and populating `steps`, `tools`, and `aiMetadata`.
+
+### `POST /api/videos/:id/ask`
+Answers a viewer's question about the currently watched video using ChromaDB semantic retrieval + local Qwen3-VL / Gemini.
+- Body: `{ "question": "Why torque before checking alignment?", "currentSeconds": 74 }`
+- Returns: `{ "answer": "...", "citations": [{ "start": 74, "end": 95, "timestamp": "01:14", "text": "..." }], "responseTimeSeconds": 0.85 }`
+
+---
+
+## Try It Yourself Practice (`/api/practice`) *(Auth required)*
+
+### `POST /api/practice/start`
+Starts or resumes an in-progress `PracticeSession` for a video's structured workflow (`{ "videoId": "uuid", "reset": false }`).
+
+### `GET /api/practice/video/:videoId`
+Returns the learner's latest `PracticeSession` and step-by-step progress (`stepResults`).
+
+### `POST /api/practice/:id/evaluate`
+Evaluates a throttled webcam snapshot + MediaPipe telemetry against the active workflow step via `skill/workflow_comparator.py`, enforcing confidence gating (`>= 0.72`) and saving progress to PostgreSQL without storing webcam images.
+
+### `PATCH /api/practice/:id/step`
+Updates `currentStepIndex` when the learner selects a step manually.

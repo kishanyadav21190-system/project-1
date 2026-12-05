@@ -82,9 +82,11 @@ VIDEO_DOWNLOAD_MAX_HEIGHT: int = 360
 VIDEO_INLINE_MAX_MB: float = 15.0
 
 # Speech-to-text (faster-whisper) settings tuned for an 8 GB CPU-only machine
-WHISPER_MODEL_SIZE: str = "small"
+WHISPER_MODEL_SIZE: str = os.getenv("WHISPER_MODEL_SIZE", "base")
 WHISPER_DEVICE: str = "cpu"
 WHISPER_COMPUTE_TYPE: str = "int8"
+WHISPER_CPU_THREADS: int = int(os.getenv("WHISPER_CPU_THREADS", "4"))
+WHISPER_BEAM_SIZE: int = int(os.getenv("WHISPER_BEAM_SIZE", "2"))
 
 # Prompt used when Hindi/Hinglish speech is detected so Whisper outputs Roman script
 HINGLISH_INITIAL_PROMPT: str = (

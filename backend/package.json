@@ -25,6 +25,7 @@
     "express": "^4.21.2",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
+    "ws": "^8.23.1",
     "zod": "^3.24.2"
   },
   "devDependencies": {
@@ -34,6 +35,7 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.14.0",
     "@types/supertest": "^6.0.3",
+    "@types/ws": "^8.18.2",
     "prisma": "^6.6.0",
     "supertest": "^7.1.0",
     "tsx": "^4.19.3",

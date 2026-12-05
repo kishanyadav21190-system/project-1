@@ -88,7 +88,13 @@ export const listVideosQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional().default(0),
 });
 
+export const askVideoSchema = z.object({
+  question: z.string().trim().min(1, 'Question is required').max(1000),
+  currentSeconds: z.number().nonnegative().optional(),
+});
+
 export type InitUploadInput = z.infer<typeof initUploadSchema>;
 export type CompleteUploadInput = z.infer<typeof completeUploadSchema>;
 export type UpdateVideoInput = z.infer<typeof updateVideoSchema>;
 export type ListVideosQuery = z.infer<typeof listVideosQuerySchema>;
+export type AskVideoInput = z.infer<typeof askVideoSchema>;

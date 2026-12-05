@@ -20,6 +20,11 @@ const envSchema = z.object({
     .positive()
     .default(2 * 1024 * 1024 * 1024), // 2 GB
   MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(3600), // 60 min
+  AI_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
+  AI_SERVICE_AUTO_START: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 const parsed = envSchema.safeParse(process.env);

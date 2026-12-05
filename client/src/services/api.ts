@@ -42,8 +42,16 @@ export interface VideoDto {
   source: 'UPLOAD' | 'RECORD';
   steps: unknown;
   tools: unknown;
-  aiStatus: string;
-  aiMetadata: unknown;
+  aiStatus: 'NOT_STARTED' | 'QUEUED' | 'COMPLETED' | 'FAILED';
+  aiMetadata: {
+    skillVideoId?: string;
+    language?: string;
+    summary?: string;
+    suggestedQuestions?: string[];
+    transcript?: string;
+    chunkCount?: number;
+    error?: string;
+  } | null;
   uploadedBy: string;
   recordingSessionId: string | null;
   createdAt: string;
@@ -246,6 +254,171 @@ export async function deleteVideo(videoId: string): Promise<void> {
   await apiRequest(`/videos/${videoId}`, {
     method: 'DELETE',
   });
+}
+
+export interface AiAskResponseDto {
+  answer: string;
+  citations: Array<{
+    start: number;
+    end: number;
+    timestamp: string;
+    text: string;
+  }>;
+  responseTimeSeconds: number;
+}
+
+export async function triggerVideoAnalysis(videoId: string): Promise<VideoDto> {
+  const data = await apiRequest<{ video: VideoDto }>(`/videos/${videoId}/analyze`, {
+    method: 'POST',
+  });
+  return data.video;
+}
+
+export async function askVideoQuestion(
+  videoId: string,
+  question: string,
+  currentSeconds?: number
+): Promise<AiAskResponseDto> {
+  return apiRequest<AiAskResponseDto>(`/videos/${videoId}/ask`, {
+    method: 'POST',
+    body: JSON.stringify({ question, currentSeconds }),
+  });
+}
+
+export interface PracticeStepResultDto {
+  id: string;
+  practiceSessionId: string;
+  stepNumber: number;
+  stepTitle: string;
+  status: 'PENDING' | 'NEEDS_CORRECTION' | 'COMPLETED';
+  confidence: number;
+  attempts: number;
+  feedback: string | null;
+  detectedMistake: string | null;
+  completedAt: string | null;
+}
+
+export interface PracticeSessionDto {
+  id: string;
+  userId: string;
+  videoId: string;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+  currentStepIndex: number;
+  completedStepsCount: number;
+  totalStepsCount: number;
+  startedAt: string;
+  completedAt: string | null;
+  stepResults: PracticeStepResultDto[];
+}
+
+export interface PracticeEvaluateResponseDto {
+  session: PracticeSessionDto;
+  evaluation: {
+    stepCompleted: boolean;
+    status: 'PENDING' | 'NEEDS_CORRECTION' | 'COMPLETED';
+    confidence: number;
+    matchedCriteria: string;
+    detectedMistake: string | null;
+    instructionFeedback: string;
+    voicePrompt: string;
+    usedVlm: boolean;
+    provider?: string;
+    latencySeconds: number;
+  };
+}
+
+export async function startPracticeSession(
+  videoId: string,
+  reset = false
+): Promise<PracticeSessionDto> {
+  const data = await apiRequest<{ session: PracticeSessionDto }>(
+    '/practice/start',
+    {
+      method: 'POST',
+      body: JSON.stringify({ videoId, reset }),
+    }
+  );
+  return data.session;
+}
+
+export async function getLatestPracticeSession(
+  videoId: string
+): Promise<PracticeSessionDto | null> {
+  const data = await apiRequest<{ session: PracticeSessionDto | null }>(
+    `/practice/video/${videoId}`
+  );
+  return data.session;
+}
+
+export async function evaluatePracticeStep(
+  sessionId: string,
+  payload: {
+    stepIndex: number;
+    frameBase64: string;
+    forceCheck?: boolean;
+    telemetry: {
+      handsDetectedCount: number;
+      poseVisible: boolean;
+      handActivityLevel: 'idle' | 'steady' | 'active_manipulation';
+      bimanualCoordination: boolean;
+      workspaceZone: 'centered' | 'left' | 'right' | 'out_of_frame';
+      dwellSeconds: number;
+    };
+  }
+): Promise<PracticeEvaluateResponseDto> {
+  return apiRequest<PracticeEvaluateResponseDto>(
+    `/practice/${sessionId}/evaluate`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function setPracticeStepIndex(
+  sessionId: string,
+  stepIndex: number
+): Promise<PracticeSessionDto> {
+  const data = await apiRequest<{ session: PracticeSessionDto }>(
+    `/practice/${sessionId}/step`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ stepIndex }),
+    }
+  );
+  return data.session;
+}
+
+export async function warmupPracticeModel(): Promise<void> {
+  await apiRequest('/practice/warmup', { method: 'POST' });
+}
+
+export async function evaluatePreviewStep(payload: {
+  stepIndex: number;
+  stepTitle: string;
+  expectedAction: string;
+  toolsRequired: string[];
+  expectedPostureOrHandCue: string;
+  commonMistakes: string[];
+  verificationCriteria: string;
+  frameBase64: string;
+  forceCheck?: boolean;
+  telemetry: {
+    handsDetectedCount: number;
+    poseVisible: boolean;
+    handActivityLevel: 'idle' | 'steady' | 'active_manipulation';
+    bimanualCoordination: boolean;
+    workspaceZone: 'centered' | 'left' | 'right' | 'out_of_frame';
+    dwellSeconds: number;
+  };
+}): Promise<{ evaluation: PracticeEvaluateResponseDto['evaluation'] }> {
+  return apiRequest<{ evaluation: PracticeEvaluateResponseDto['evaluation'] }>(
+    '/practice/evaluate-preview',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function startRecordingSession(payload: {

@@ -3,6 +3,7 @@ import { requireAuth } from '../../middleware/auth.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { videoController } from './video.controller';
 import {
+  askVideoSchema,
   completeUploadSchema,
   initUploadSchema,
   listVideosQuerySchema,
@@ -44,6 +45,16 @@ router.delete(
   '/:id',
   validateRequest({ params: videoIdParamsSchema }),
   (req, res, next) => videoController.remove(req, res, next)
+);
+router.post(
+  '/:id/analyze',
+  validateRequest({ params: videoIdParamsSchema }),
+  (req, res, next) => videoController.analyze(req, res, next)
+);
+router.post(
+  '/:id/ask',
+  validateRequest({ params: videoIdParamsSchema, body: askVideoSchema }),
+  (req, res, next) => videoController.ask(req, res, next)
 );
 
 export const videoRoutes = router;

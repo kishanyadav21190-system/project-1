@@ -29,3 +29,8 @@ imageio-ffmpeg
 
 # Terminal spinners and progress bars
 rich
+
+# Local HTTP AI bridge & Milestone 1 CV/VLM dependencies
+fastapi
+uvicorn
+opencv-python-headless<4.11

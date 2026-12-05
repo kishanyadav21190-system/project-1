@@ -6,6 +6,7 @@ import { PreviewView } from './components/PreviewView';
 import { RecordView } from './components/RecordView';
 import { ReplayView } from './components/ReplayView';
 import { TopBar } from './components/TopBar';
+import { TryItYourselfView } from './components/TryItYourselfView';
 import { UploadView } from './components/UploadView';
 import {
   DEFAULT_PREVIEW_STEPS,
@@ -15,8 +16,10 @@ import {
 import {
   completeVideoUpload,
   deleteVideo,
+  getVideoById,
   initVideoUpload,
   listVideos,
+  triggerVideoAnalysis,
   updateVideoMetadata,
 } from './services/api';
 import { uploadVideoToCloudinary } from './services/cloudinaryUpload';
@@ -38,7 +41,7 @@ export function App() {
   const [previewSteps, setPreviewSteps] = useState<TwinStep[]>(
     DEFAULT_PREVIEW_STEPS
   );
-  const [previewTools] = useState<string[]>([
+  const [previewTools, setPreviewTools] = useState<string[]>([
     'Torque wrench',
     'Panel',
     'Fasteners',
@@ -69,6 +72,75 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  // Poll backend whenever any uploaded video or active draft is awaiting AI instructions
+  const queuedVideoIdsKey = [
+    ...(draft.videoId && draft.aiStatus === 'QUEUED' ? [draft.videoId] : []),
+    ...twins
+      .filter((t) => t.videoId && t.aiStatus === 'QUEUED')
+      .map((t) => t.videoId!),
+  ]
+    .filter((id, idx, arr) => arr.indexOf(id) === idx)
+    .join(',');
+
+  useEffect(() => {
+    if (!queuedVideoIdsKey) return;
+    const ids = queuedVideoIdsKey.split(',').filter(Boolean);
+
+    const interval = window.setInterval(() => {
+      void (async () => {
+        for (const id of ids) {
+          try {
+            const latest = await getVideoById(id);
+            const mapped = mapVideoDtoToDigitalTwin(latest);
+
+            setTwins((prev) =>
+              prev.map((t) => (t.id === mapped.id ? mapped : t))
+            );
+
+            if (draft.videoId === latest.id) {
+              setDraft((prev) => ({
+                ...prev,
+                aiStatus: latest.aiStatus,
+                aiMetadata: latest.aiMetadata ?? undefined,
+                description:
+                  prev.description.trim() ||
+                  latest.aiMetadata?.summary?.trim() ||
+                  prev.description,
+              }));
+              if (
+                latest.aiStatus === 'COMPLETED' &&
+                Array.isArray(latest.steps) &&
+                latest.steps.length > 0
+              ) {
+                setPreviewSteps(latest.steps as TwinStep[]);
+                if (Array.isArray(latest.tools) && latest.tools.length > 0) {
+                  setPreviewTools(latest.tools as string[]);
+                }
+              }
+            }
+          } catch {
+            // Ignore transient polling errors
+          }
+        }
+      })();
+    }, 2500);
+
+    return () => window.clearInterval(interval);
+  }, [queuedVideoIdsKey, draft.videoId]);
+
+  const handleRetryAnalysis = useCallback(async (videoId: string) => {
+    const queued = await triggerVideoAnalysis(videoId);
+    const mapped = mapVideoDtoToDigitalTwin(queued);
+    setTwins((prev) => prev.map((t) => (t.id === mapped.id ? mapped : t)));
+    if (draft.videoId === videoId) {
+      setDraft((prev) => ({
+        ...prev,
+        aiStatus: queued.aiStatus,
+        aiMetadata: queued.aiMetadata ?? undefined,
+      }));
+    }
+  }, [draft.videoId]);
 
   const handleLibrarySearch = useCallback(async (search: string, category: string) => {
     try {
@@ -106,8 +178,8 @@ export function App() {
         mimeType: params.blob.type || undefined,
         source: params.source,
         recordingSessionId: params.recordingSessionId,
-        steps: params.steps ?? previewSteps,
-        tools: params.tools ?? previewTools,
+        ...(params.steps ? { steps: params.steps } : {}),
+        ...(params.tools ? { tools: params.tools } : {}),
       });
 
       setDraft((prev) => ({
@@ -139,8 +211,8 @@ export function App() {
         expertName: params.expert,
         category: params.category,
         duration: params.durationSeconds,
-        steps: params.steps ?? previewSteps,
-        tools: params.tools ?? previewTools,
+        ...(params.steps ? { steps: params.steps } : {}),
+        ...(params.tools ? { tools: params.tools } : {}),
       });
 
       const resolvedDuration = Math.max(
@@ -155,6 +227,8 @@ export function App() {
         uploadProgress: 100,
         isUploading: false,
         uploadError: undefined,
+        aiStatus: completed.aiStatus,
+        aiMetadata: completed.aiMetadata ?? undefined,
         durationSeconds: resolvedDuration,
         durationLabel: formatClock(resolvedDuration),
       }));
@@ -177,7 +251,8 @@ export function App() {
 
   const handleOpenCreate = () => {
     setDraft(INITIAL_UPLOAD_DRAFT);
-    setPreviewSteps(DEFAULT_PREVIEW_STEPS);
+    setPreviewSteps([]);
+    setPreviewTools([]);
     setView('upload');
   };
 
@@ -196,7 +271,8 @@ export function App() {
       videoUrl: url,
       source: 'upload',
     });
-    setPreviewSteps(DEFAULT_PREVIEW_STEPS);
+    setPreviewSteps([]);
+    setPreviewTools([]);
     setView('upload');
 
     void runCloudinaryUploadPipeline({
@@ -227,6 +303,8 @@ export function App() {
       videoUrl: url,
       source: 'upload',
     }));
+    setPreviewSteps([]);
+    setPreviewTools([]);
 
     void runCloudinaryUploadPipeline({
       blob: file,
@@ -271,6 +349,10 @@ export function App() {
       durationSeconds: Math.max(resolvedDuration, 60),
       durationLabel: formatClock(Math.max(resolvedDuration, 60)),
     }));
+    if (recordingInfo.blob) {
+      setPreviewSteps([]);
+      setPreviewTools([]);
+    }
     setView('preview');
 
     if (recordingInfo.blob) {
@@ -300,8 +382,8 @@ export function App() {
           description: description || undefined,
           expertName: expert,
           category: draft.category,
-          steps: previewSteps,
-          tools: previewTools,
+          ...(previewSteps.length > 0 ? { steps: previewSteps } : {}),
+          ...(previewTools.length > 0 ? { tools: previewTools } : {}),
         });
         const mapped = mapVideoDtoToDigitalTwin(updated);
         setTwins((prev) => [mapped, ...prev.filter((t) => t.id !== mapped.id)]);
@@ -489,11 +571,28 @@ export function App() {
                   setView(draft.source === 'record' ? 'record' : 'upload')
                 }
                 onBuildTwin={handleBuildTwin}
+                onRetryAnalysis={
+                  draft.videoId
+                    ? () => void handleRetryAnalysis(draft.videoId!)
+                    : undefined
+                }
               />
             )}
 
             {view === 'replay' && (
-              <ReplayView twin={activeTwin} onDeleteTwin={handleDeleteTwin} />
+              <ReplayView
+                twin={activeTwin}
+                onDeleteTwin={handleDeleteTwin}
+                onRetryAnalysis={handleRetryAnalysis}
+                onTryItYourself={() => setView('practice')}
+              />
+            )}
+
+            {view === 'practice' && (
+              <TryItYourselfView
+                twin={activeTwin}
+                onBackToReplay={() => setView('replay')}
+              />
             )}
 
             {view === 'live' && (

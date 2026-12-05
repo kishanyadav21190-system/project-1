@@ -63,6 +63,7 @@ def _get_model(model_size: str | None = None) -> "WhisperModel":
                     size,
                     device=config.WHISPER_DEVICE,
                     compute_type=config.WHISPER_COMPUTE_TYPE,
+                    cpu_threads=config.WHISPER_CPU_THREADS,
                 )
         except Exception as exc:
             raise TranscriptionError(
@@ -88,7 +89,7 @@ def transcribe_audio(
         segments_iter, info = model.transcribe(
             str(audio_path),
             language=None,
-            beam_size=5,
+            beam_size=config.WHISPER_BEAM_SIZE,
             vad_filter=config.WHISPER_VAD_FILTER,
         )
 
@@ -106,7 +107,7 @@ def transcribe_audio(
                 str(audio_path),
                 language=detected_lang,
                 initial_prompt=config.HINGLISH_INITIAL_PROMPT,
-                beam_size=5,
+                beam_size=config.WHISPER_BEAM_SIZE,
                 vad_filter=config.WHISPER_VAD_FILTER,
             )
         else:

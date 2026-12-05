@@ -40,6 +40,18 @@ enum AiProcessingStatus {
   FAILED
 }
 
+enum PracticeSessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum PracticeStepStatus {
+  PENDING
+  NEEDS_CORRECTION
+  COMPLETED
+}
+
 model User {
   id                String             @id @default(uuid()) @db.Uuid
   name              String
@@ -48,6 +60,7 @@ model User {
   role              UserRole           @default(EXPERT)
   videos            Video[]
   recordingSessions RecordingSession[]
+  practiceSessions  PracticeSession[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -95,10 +108,52 @@ model Video {
   recordingSessionId String?            @unique @db.Uuid
   user               User               @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
   recordingSession   RecordingSession?  @relation(fields: [recordingSessionId], references: [id], onDelete: SetNull)
+  practiceSessions   PracticeSession[]
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
   @@index([uploadedBy, status])
   @@index([uploadedBy, createdAt])
   @@map("videos")
+}
+
+model PracticeSession {
+  id                  String                @id @default(uuid()) @db.Uuid
+  userId              String                @db.Uuid
+  videoId             String                @db.Uuid
+  status              PracticeSessionStatus @default(IN_PROGRESS)
+  currentStepIndex    Int                   @default(0)
+  completedStepsCount Int                   @default(0)
+  totalStepsCount     Int                   @default(0)
+  startedAt           DateTime              @default(now())
+  completedAt         DateTime?
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video               Video                 @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  stepResults         PracticeStepResult[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@index([userId, videoId, status])
+  @@index([userId, createdAt])
+  @@map("practice_sessions")
+}
+
+model PracticeStepResult {
+  id                String             @id @default(uuid()) @db.Uuid
+  practiceSessionId String             @db.Uuid
+  stepNumber        Int
+  stepTitle         String
+  status            PracticeStepStatus @default(PENDING)
+  confidence        Float              @default(0)
+  attempts          Int                @default(0)
+  feedback          String?
+  detectedMistake   String?
+  completedAt       DateTime?
+  practiceSession   PracticeSession    @relation(fields: [practiceSessionId], references: [id], onDelete: Cascade)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([practiceSessionId, stepNumber])
+  @@index([practiceSessionId, status])
+  @@map("practice_step_results")
 }

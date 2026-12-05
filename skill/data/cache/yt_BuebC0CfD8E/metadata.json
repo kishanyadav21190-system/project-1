@@ -1,0 +1,22 @@
+{
+  "video_id": "yt_BuebC0CfD8E",
+  "title": "Knife Skills: How to Slice and Dice an Onion",
+  "source": "https://www.youtube.com/watch?v=BuebC0CfD8E",
+  "is_url": true,
+  "youtube_url": "https://www.youtube.com/watch?v=BuebC0CfD8E",
+  "duration": 133.0,
+  "language": "en",
+  "date_added": "2026-12-04 21:11:50",
+  "status": "complete",
+  "settings": {
+    "whisper_model": "small",
+    "whisper_compute_type": "int8",
+    "embedding_model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "chunk_min_seconds": 30.0,
+    "chunk_max_seconds": 45.0,
+    "chunk_overlap_seconds": 5.0,
+    "use_visual_branch": true,
+    "video_sample_fps": 0.5,
+    "gemini_vision_model": "gemini-3.5-flash-lite"
+  }
+}

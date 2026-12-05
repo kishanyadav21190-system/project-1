@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  AiProcessingStatus,
   RecordingSessionStatus,
   VideoSource,
   VideoStatus,
@@ -7,7 +8,8 @@ import {
   type Video,
 } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { ALLOWED_VIDEO_FORMATS, ALLOWED_VIDEO_MIME_TYPES } from '../../config/env';
+import { ALLOWED_VIDEO_FORMATS, ALLOWED_VIDEO_MIME_TYPES, env } from '../../config/env';
+import { aiService } from '../../services/ai.service';
 import { storageService } from '../../services/storage.service';
 import { AppError } from '../../utils/AppError';
 import type {
@@ -266,6 +268,9 @@ export class VideoService {
             format: verifiedAsset.format,
             fileSize: BigInt(verifiedAsset.fileSize),
             status: VideoStatus.READY,
+            ...(env.NODE_ENV !== 'test'
+              ? { aiStatus: AiProcessingStatus.QUEUED }
+              : {}),
             ...(input.title !== undefined ? { title: input.title } : {}),
             ...(input.description !== undefined ? { description: input.description } : {}),
             ...(input.expertName !== undefined ? { expertName: input.expertName } : {}),
@@ -308,6 +313,10 @@ export class VideoService {
         });
       }
     );
+
+    if (env.NODE_ENV !== 'test') {
+      aiService.enqueueVideoAnalysis(updatedVideo.id);
+    }
 
     return toVideoDto(updatedVideo);
   }
@@ -432,6 +441,65 @@ export class VideoService {
     });
 
     return { id: videoId, publicId: existing.publicId };
+  }
+
+  async analyzeUserVideo(videoId: string, userId: string): Promise<VideoDto> {
+    const existing = await prisma.video.findUnique({
+      where: { id: videoId },
+    });
+
+    if (!existing) {
+      throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND');
+    }
+
+    if (existing.uploadedBy !== userId) {
+      throw new AppError(
+        'You do not have permission to analyze this video',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    if (!existing.secureUrl || existing.status !== VideoStatus.READY) {
+      throw new AppError(
+        'Video upload must be completed before AI analysis can run',
+        400,
+        'VIDEO_NOT_READY'
+      );
+    }
+
+    const queued = await prisma.video.update({
+      where: { id: videoId },
+      data: { aiStatus: AiProcessingStatus.QUEUED },
+    });
+
+    aiService.enqueueVideoAnalysis(videoId);
+    return toVideoDto(queued);
+  }
+
+  async askUserVideoQuestion(
+    videoId: string,
+    userId: string,
+    question: string,
+    currentSeconds?: number
+  ) {
+    const existing = await prisma.video.findUnique({
+      where: { id: videoId },
+    });
+
+    if (!existing) {
+      throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND');
+    }
+
+    if (existing.uploadedBy !== userId) {
+      throw new AppError(
+        'You do not have permission to access this video',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    return aiService.askQuestion(existing, question, currentSeconds);
   }
 }
 
